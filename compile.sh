@@ -102,6 +102,15 @@ else
   echo "Skipping SPIFFS flash (--noWrite enabled)"
 fi
 
+# arduino-cli insists that the sketch folder has exactly the same name as the
+# main .ino file (case-sensitive on Linux). A git clone can end up with a
+# differently-cased folder name, so build from a correctly named staging copy.
+SKETCH_NAME="Analog_Clock-esp32c3"
+SKETCH_DIR="$PWD/.sketch/$SKETCH_NAME"
+rm -rf "$PWD/.sketch"
+mkdir -p "$SKETCH_DIR"
+cp ./*.ino ./*.h ./*.cpp partitions.csv "$SKETCH_DIR"/
+
 # Compile with clean build path
 echo "Compiling..."
 arduino-cli compile --fqbn esp32:esp32:esp32c3 \
@@ -110,7 +119,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32c3 \
   --libraries "$ARDUINO_LIBS" \
   --build-property "build.extra_flags=-D CORE_DEBUG_LEVEL=0 -D BitOrder=uint8_t" \
   --build-property "build.partitions=partitions" \
-  ./Analog_Clock-esp32c3.ino
+  "$SKETCH_DIR"
 
 if [ "$NO_WRITE" = false ]; then
   echo "Uploading firmware..."
