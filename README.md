@@ -23,6 +23,12 @@ run `./compile.sh`. This will do the following:
 - upload the data and sketch to the board
 - If the script complains that arduino-cli is missing, manually download it from here https://docs.arduino.cc/arduino-cli/installation/ and copy into a newly created bin folder in here.
 
+## Update CA
+- echo | openssl s_client -servername raw.githubusercontent.com -connect raw.githubusercontent.com:443 -showcerts | grep -E "subject=|issuer="
+- Take highest depth: depth=2 C=US, O=Internet Security Research Group, CN=ISRG Root X1
+  => ISRG Root X1
+  => cat /etc/ssl/certs/ISRG_Root_X1.pem
+- use this cert as the CA
 
 ## Setup
 
@@ -31,6 +37,17 @@ run `./compile.sh`. This will do the following:
 - Connect your computer or phone to the 'RoundClock' wifi network
 - Open http://192.168.4.1
 - Enter your WiFi credentials on the page and submit
+
+## WiFi troubleshooting
+
+The ESP32-C3 only supports **2.4GHz** WiFi (not 5GHz).
+
+- If your router uses one name for both 2.4GHz and 5GHz ("band steering"), the clock can fail to join. Give the 2.4GHz band its own name in the router settings, or temporarily turn 5GHz off while setting up.
+- Use WPA2 (AES/CCMP) security on the 2.4GHz band. WPA3-only and WPA/WPA2 mixed modes with TKIP are the usual problems.
+- Set a fixed 2.4GHz channel (1, 6 or 11) at 20MHz width rather than Auto.
+- Re-check the SSID and password for typos, capital letters and trailing spaces. The setup page turns off phone auto-capitalise/auto-correct, and shows exactly what is stored.
+- If joining fails, the clock retries 3 times, then shows a short reason on screen (e.g. "SSID not found", "Wrong password?") and starts the 'RoundClock' setup network. The raw reason code is also printed on the serial monitor.
+- The radio power is capped at 8.5dBm for boards with weak regulators. If the router is far away, raise `WIFI_TX_POWER` in `defines.h` (e.g. `WIFI_POWER_13dBm`).
 
 ## 3D print files
 

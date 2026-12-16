@@ -1,5 +1,19 @@
 #define HOSTNAME "RoundClock"
 
+// --- WiFi ---
+// Radio transmit power. 8.5dBm was chosen for one specific ESP32-C3 "Super
+// Mini" board whose undersized regulator browned out at full power. It also
+// shortens range, so if a clock can't see or join a router that's some
+// distance away, try WIFI_POWER_13dBm, or WIFI_POWER_19_5dBm (the chip's
+// maximum). If it then gets flaky or resets, step back down.
+#define WIFI_TX_POWER WIFI_POWER_8_5dBm
+
+// How many times to try joining the saved network at boot, and how long to
+// wait on each try, before giving up and starting the setup access point.
+// Routers can be slow to answer, so one short attempt isn't always enough.
+#define WIFI_CONNECT_ATTEMPTS 3
+#define WIFI_CONNECT_TIMEOUT_MS 10000
+
 #define SSID_ADDR 0 // String[60]
 #define WIFI_PASSWORD_ADDR (SSID_ADDR + sizeof(ssid)) // String[60]
 #define BRIGHTNESS_ADDR (WIFI_PASSWORD_ADDR + sizeof(wifiPassword)) // int
