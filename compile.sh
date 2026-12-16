@@ -42,6 +42,18 @@ rm -rf ./build_cache
 # Isolated Local Storage for Tools
 LOCAL_DATA="/tmp/arduino_clock_cli"
 mkdir -p "$LOCAL_DATA"
+
+# The ESP32 core's flashing tool (esptool.py) is a Python program that needs
+# pyserial and a few other modules. Rather than asking you to install them
+# system-wide, keep them in a private virtual environment and put it first
+# on the PATH, so the core's `python3 esptool.py` calls pick it up.
+VENV="$LOCAL_DATA/pyenv"
+if [[ ! -x "$VENV/bin/python3" ]]; then
+  echo "Setting up Python environment for esptool..."
+  python3 -m venv "$VENV" || { rm -rf "$VENV"; echo "ERROR: could not create a Python virtual environment (try: sudo apt install python3-venv)"; exit 1; }
+  "$VENV/bin/pip" install --quiet esptool==4.5.1 || { rm -rf "$VENV"; echo "ERROR: could not install esptool's Python dependencies"; exit 1; }
+fi
+export PATH="$VENV/bin:$PATH"
 mkdir -p "./build_cache"
 
 # Point arduino-cli at the isolated folder, and tell it where to find the
