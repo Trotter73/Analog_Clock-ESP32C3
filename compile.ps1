@@ -57,6 +57,8 @@ New-Item -ItemType Directory -Force -Path $LocalData | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot "build_cache") | Out-Null
 $BuildPath = Join-Path $PSScriptRoot "build_cache"
 $CliConfig = @("--config-dir", $LocalData)
+# The ESP32 board index must be listed, or "core install esp32:esp32" cannot find the core
+$env:ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS = "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
 
 # --- ESP32 core 2.0.17 -------------------------------------------------------
 $CoreDir = Join-Path $LocalData "packages\esp32\hardware\esp32\2.0.17"

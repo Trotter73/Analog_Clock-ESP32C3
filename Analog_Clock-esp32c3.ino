@@ -48,6 +48,27 @@ int splittedSecond = -1;
 // way function calls are).
 unsigned long lastRotationMillis = 0;
 
+// Most recent WiFi disconnect/failure reason code reported by the radio
+// (esp_wifi_types.h wifi_err_reason_t), 0 if none yet. Set by the event
+// handler registered in setup(), used to tell the user why joining failed.
+uint8_t lastWifiDisconnectReason = 0;
+
+// Short, screen-sized explanation (max ~15 characters at text size 2) for a
+// WiFi failure reason code, shown on the boot screen when joining fails.
+const char *wifiFailureHint(uint8_t reason) {
+  switch (reason) {
+    case 201: return "SSID not found";   // NO_AP_FOUND - wrong name, out of range, or 5GHz-only
+    case 15:                              // 4WAY_HANDSHAKE_TIMEOUT
+    case 202:                             // AUTH_FAIL
+    case 204: return "Wrong password?";  // HANDSHAKE_TIMEOUT
+    case 5:   return "Router is full";   // ASSOC_TOOMANY
+    case 203:                             // ASSOC_FAIL
+    case 205: return "Router refused";   // CONNECTION_FAIL
+    case 0:   return "No response";
+    default:  return "Join failed";
+  }
+}
+
 // Record the NPT set time
 void timeUpdated(struct timeval *tv) {
   timeIsSet = true;
@@ -188,21 +209,61 @@ void setup() {
   // 3.3V regulator that can't reliably supply the radio at default max TX
   // power - this tends to show up as flaky/invisible AP or STA behaviour
   // rather than a clean failure. Capping power avoids the brownout/RF issue.
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  // See WIFI_TX_POWER in defines.h if you need more range.
+  WiFi.setTxPower(WIFI_TX_POWER);
   WiFi.setSleep(false); // modem sleep power-saving is a common cause of "reason 34" drops on ESP32-C3
   WiFi.hostname(HOSTNAME);
   WiFi.setAutoReconnect(true);
-  if (credentialsLookValid) WiFi.begin(String(ssid), String(wifiPassword));
-  if (!credentialsLookValid || WiFi.waitForConnectResult() != WL_CONNECTED) {
+
+  // Log and remember why the radio drops or refuses the connection. This is
+  // registered BEFORE the first WiFi.begin() so that failures during the
+  // initial join are captured too (it used to only be registered after a
+  // successful join, so a failed boot gave no clue at all as to why).
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    lastWifiDisconnectReason = info.wifi_sta_disconnected.reason;
+    Serial.printf("Disconnected! Reason: %u\n", info.wifi_sta_disconnected.reason);
+  }, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+
+  // Try a few times before giving up - a router can be slow to answer, and
+  // one short attempt isn't always enough.
+  bool wifiConnected = false;
+  if (credentialsLookValid) {
+    for (int attempt = 1; attempt <= WIFI_CONNECT_ATTEMPTS && !wifiConnected; attempt++) {
+      Serial.printf("WiFi connect attempt %d/%d\n", attempt, WIFI_CONNECT_ATTEMPTS);
+      if (attempt > 1) {
+        WiFi.disconnect();
+        delay(500);
+      }
+      WiFi.begin(String(ssid), String(wifiPassword));
+
+      unsigned long attemptStart = millis();
+      while (WiFi.status() != WL_CONNECTED && millis() - attemptStart < WIFI_CONNECT_TIMEOUT_MS) {
+        delay(250);
+      }
+      wifiConnected = (WiFi.status() == WL_CONNECTED);
+    }
+  }
+
+  if (!wifiConnected) {
     Serial.println("Connection Failed! Continuing...");
     tft.fillCircle(clock_center_x, clock_center_y, SCREEN_DIAMETER / 10, GC9A01A_RED);
+
+    // Say why on the display - capture the reason now, before the
+    // disconnect() below generates a disconnect event of its own and
+    // overwrites it.
+    const char *failureHint = credentialsLookValid ? wifiFailureHint(lastWifiDisconnectReason) : "Not set up yet";
+    Serial.printf("WiFi failure hint: %s (reason code %u)\n", failureHint, lastWifiDisconnectReason);
+    tft.getTextBounds(failureHint, 0, 70, &xPos, &yPos, &width, &height);
+    tft.setTextColor(GC9A01A_YELLOW);
+    tft.setCursor(clock_center_x - width / 2, 70);
+    tft.println(failureHint);
 
     // Fully drop the STA radio before switching to AP - jumping straight
     // from a failed/pending STA connection into softAP() without settling
     // can cause softAP() to silently fail on some ESP32-C3 boards.
     WiFi.disconnect(true);
     WiFi.mode(WIFI_AP);
-    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    WiFi.setTxPower(WIFI_TX_POWER);
     delay(200);
 
     // Force a fixed 2.4GHz channel (1) rather than relying on auto-select,
@@ -229,9 +290,8 @@ void setup() {
       Serial.println(WiFi.localIP());
     }, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
 
-    WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
-      Serial.printf("Disconnected! Reason: %u\n", info.wifi_sta_disconnected.reason);
-    }, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    // (The disconnect-reason handler is registered earlier, before the first
+    // WiFi.begin(), so it already covers this case.)
 
     tft.fillCircle(clock_center_x, clock_center_y, SCREEN_DIAMETER / 10, GC9A01A_GREEN);
   }

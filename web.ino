@@ -1,3 +1,39 @@
+// Attributes for the text inputs below that stop phone keyboards from
+// "helping": capitalising the first letter, auto-correcting, or adding a
+// trailing space. Any of those silently turns a correct SSID/password into
+// a wrong one, which is a classic cause of "it just won't connect".
+#define NO_AUTOCORRECT "autocapitalize=\"off\" autocorrect=\"off\" autocomplete=\"off\" spellcheck=\"false\""
+
+// Escapes text for safe use inside a double-quoted HTML attribute. Without
+// this, an SSID or password containing a quote, ampersand or angle bracket
+// breaks the form field: it gets cut off in the page, and saving the form
+// then stores the truncated value.
+String htmlEscape(const char *text) {
+  String out;
+  out.reserve(strlen(text) + 8);
+  for (const char *p = text; *p; p++) {
+    switch (*p) {
+      case '&':  out += "&amp;";  break;
+      case '<':  out += "&lt;";   break;
+      case '>':  out += "&gt;";   break;
+      case '"':  out += "&quot;"; break;
+      case '\'': out += "&#39;";  break;
+      default:   out += *p;       break;
+    }
+  }
+  return out;
+}
+
+// Cleans up a string just read back from EEPROM. On a chip that has never
+// had a value saved, flash reads back as 0xFF bytes with no terminator, so
+// force-terminate the buffer and treat a leading 0xFF as "empty". Otherwise
+// the garbage ends up in the form fields, and typing into one without
+// clearing it first saves "garbage + what you typed".
+void sanitizeStoredString(char *buffer, size_t size) {
+  buffer[size - 1] = '\0';
+  if ((uint8_t)buffer[0] == 0xFF) buffer[0] = '\0';
+}
+
 void handleRoot() {
   if (server.method() == HTTP_POST) {
     tft.fillScreen(GC9A01A_BLACK);
@@ -40,34 +76,35 @@ void handleRoot() {
 
   // Same freshly-erased-flash handling as setup() - these get printed
   // straight into the HTML below, so a stray 0xFF byte would otherwise
-  // show up as a literal garbage character in the form fields.
-  owmApiKey[sizeof(owmApiKey) - 1] = '\0';
-  owmLat[sizeof(owmLat) - 1] = '\0';
-  owmLon[sizeof(owmLon) - 1] = '\0';
-  if ((uint8_t)owmApiKey[0] == 0xFF) owmApiKey[0] = '\0';
-  if ((uint8_t)owmLat[0] == 0xFF) owmLat[0] = '\0';
-  if ((uint8_t)owmLon[0] == 0xFF) owmLon[0] = '\0';
+  // show up as a literal garbage character in the form fields. This
+  // includes the SSID and password: the re-read above overwrites the
+  // cleaned-up copies setup() made, so they need cleaning again here.
+  sanitizeStoredString(ssid, sizeof(ssid));
+  sanitizeStoredString(wifiPassword, sizeof(wifiPassword));
+  sanitizeStoredString(owmApiKey, sizeof(owmApiKey));
+  sanitizeStoredString(owmLat, sizeof(owmLat));
+  sanitizeStoredString(owmLon, sizeof(owmLon));
 
   String rootForm = String(CSS) + "<html>\
   <body>\
     <div class=\"container\">\
       <h1>Settings</h1>\
       <form method=\"POST\" action=\"/\">\
-        SSID:</br>\
-        <input type=\"text\" name=\"ssid\" value=\""
-                    + String(ssid) + "\"></br></br>\
+        SSID (2.4GHz network):</br>\
+        <input type=\"text\" name=\"ssid\" " NO_AUTOCORRECT " value=\""
+                    + htmlEscape(ssid) + "\"></br></br>\
         Password:</br>\
-        <input type=\"text\" name=\"password\" value=\""
-                    + String(wifiPassword) + "\"></br></br>\
+        <input type=\"text\" name=\"password\" " NO_AUTOCORRECT " value=\""
+                    + htmlEscape(wifiPassword) + "\"></br></br>\
         OpenWeatherMap API key:</br>\
-        <input type=\"text\" name=\"owmApiKey\" value=\""
-                    + String(owmApiKey) + "\"></br></br>\
+        <input type=\"text\" name=\"owmApiKey\" " NO_AUTOCORRECT " value=\""
+                    + htmlEscape(owmApiKey) + "\"></br></br>\
         Latitude:</br>\
-        <input type=\"text\" name=\"owmLat\" value=\""
-                    + String(owmLat) + "\"></br></br>\
+        <input type=\"text\" name=\"owmLat\" " NO_AUTOCORRECT " value=\""
+                    + htmlEscape(owmLat) + "\"></br></br>\
         Longitude:</br>\
-        <input type=\"text\" name=\"owmLon\" value=\""
-                    + String(owmLon) + "\">\
+        <input type=\"text\" name=\"owmLon\" " NO_AUTOCORRECT " value=\""
+                    + htmlEscape(owmLon) + "\">\
         <input type=\"submit\" value=\"Submit\">\
       </form>\
     </div>\
