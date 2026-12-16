@@ -29,7 +29,20 @@ PATH="$PWD/bin:$PATH"
 if [[ ! -x bin/arduino-cli ]]; then
   echo "Downloading and installing the arduino-cli..."
   mkdir -p bin
-  curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$PWD/bin" sh
+  case "$(uname -m)" in
+    x86_64)  CLI_ARCH="64bit" ;;
+    aarch64) CLI_ARCH="ARM64" ;;
+    armv7l)  CLI_ARCH="ARMv7" ;;
+    armv6l)  CLI_ARCH="ARMv6" ;;
+    *) echo "ERROR: unsupported CPU type $(uname -m)"; exit 1 ;;
+  esac
+  # Download the release archive directly (the official install.sh adds an
+  # extra lookup of the latest version on github.com that isn't needed)
+  CLI_TMP="$(mktemp)"
+  curl -fSL "https://downloads.arduino.cc/arduino-cli/arduino-cli_latest_Linux_${CLI_ARCH}.tar.gz" -o "$CLI_TMP" \
+    || { rm -f "$CLI_TMP"; echo "ERROR: could not download arduino-cli"; exit 1; }
+  tar -xzf "$CLI_TMP" -C bin arduino-cli
+  rm -f "$CLI_TMP"
 fi
 
 # TOTAL CACHE ERASE
